@@ -11,6 +11,9 @@ class Message(TypedDict):
 class OllamaService(ABC):
     """Контракт для работы с LLM через Ollama."""
 
+    model: str  # имя модели, с которой работает сервис
+    host: str   # адрес сервера
+
     @abstractmethod
     def is_alive(self) -> bool:
         """Доступен ли сервер Ollama."""
