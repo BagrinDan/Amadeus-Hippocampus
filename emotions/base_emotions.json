@@ -1,0 +1,21 @@
+{
+  "baseline": {
+    "happiness": 0.45,
+    "irritation": 0.30,
+    "curiosity": 0.70,
+    "embarrassment": 0.20
+  },
+  "reactivity": {
+    "happiness": 0.5,
+    "irritation": 1.2,
+    "curiosity": 0.8,
+    "embarrassment": 1.5
+  },
+  "decay_rate": {
+    "happiness": 0.05,
+    "irritation": 0.10,
+    "curiosity": 0.05,
+    "embarrassment": 0.15
+  },
+  "bounds": { "min": 0.0, "max": 1.0 }
+}
