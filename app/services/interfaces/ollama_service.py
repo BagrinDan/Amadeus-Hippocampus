@@ -1,31 +1,13 @@
-from abc import ABC, abstractmethod
-from collections.abc import Iterator
-from typing import Literal, TypedDict
+from abc import abstractmethod
+
+from app.services.interfaces.llm_service import LlmService
 
 
-class Message(TypedDict):
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str
+class OllamaService(LlmService):
+    """LLM, запущенная через сервер Ollama."""
 
-
-class OllamaService(ABC):
-    """Контракт для работы с LLM через Ollama."""
-
-    model: str  # имя модели, с которой работает сервис
-    host: str   # адрес сервера
-
-    @abstractmethod
-    def is_alive(self) -> bool:
-        """Доступен ли сервер Ollama."""
+    host: str  # адрес сервера
 
     @abstractmethod
     def list_models(self) -> list[str]:
         """Список локально доступных моделей."""
-
-    @abstractmethod
-    def chat(self, messages: list[Message]) -> str:
-        """Отправить историю сообщений и получить полный ответ."""
-
-    @abstractmethod
-    def chat_stream(self, messages: list[Message]) -> Iterator[str]:
-        """То же, что chat, но ответ отдаётся кусками по мере генерации."""

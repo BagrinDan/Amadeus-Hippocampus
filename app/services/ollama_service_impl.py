@@ -3,9 +3,8 @@ from collections.abc import Iterator
 
 import httpx
 
-from app.services.interfaces.ollama_service import Message, OllamaService
-
-
+from app.models.message import Message
+from app.services.interfaces.ollama_service import OllamaService
 
 
 class OllamaServiceImpl(OllamaService):
@@ -34,8 +33,16 @@ class OllamaServiceImpl(OllamaService):
         response.raise_for_status()
         return [m["name"] for m in response.json().get("models", [])]
 
-    def chat(self, messages: list[Message]) -> str:
-        response = self._client.post("/api/chat", json=self._payload(messages, stream=False))
+    def chat(
+        self,
+        messages: list[Message],
+        format: dict | None = None,
+        options: dict | None = None,
+    ) -> str:
+        payload = self._payload(messages, stream=False, options=options)
+        if format is not None:
+            payload["format"] = format
+        response = self._client.post("/api/chat", json=payload)
         response.raise_for_status()
         return response.json()["message"]["content"]
 
@@ -54,11 +61,11 @@ class OllamaServiceImpl(OllamaService):
     def close(self) -> None:
         self._client.close()
 
-    def _payload(self, messages: list[Message], stream: bool) -> dict:
+    def _payload(self, messages: list[Message], stream: bool, options: dict | None = None) -> dict:
         return {
             "model": self.model,
             "messages": messages,
             "stream": stream,
             "think": self.think,
-            "options": self.options,
+            "options": {**self.options, **(options or {})},  # параметры запроса поверх общих
         }

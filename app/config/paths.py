@@ -11,7 +11,8 @@ class PathsSettings(BaseSettings):
     model_config = settings_config("HIPPO_")
 
     data_dir: Path = PROJECT_ROOT / "data"
-    system_prompt: str = "system_prompt.md"  # имя файла в system_prompts/
+    system_prompt: str = "system_prompt.md"      # имя файла в system_prompts/
+    appraisal_prompt: str = "appraisal_prompt.md"  # промпт оценки фразы, там же
 
     @property
     def system_prompts_dir(self) -> Path:
@@ -20,6 +21,10 @@ class PathsSettings(BaseSettings):
     @property
     def system_prompt_file(self) -> Path:
         return self.system_prompts_dir / self.system_prompt
+
+    @property
+    def appraisal_prompt_file(self) -> Path:
+        return self.system_prompts_dir / self.appraisal_prompt
 
     @property
     def emotions_dir(self) -> Path:

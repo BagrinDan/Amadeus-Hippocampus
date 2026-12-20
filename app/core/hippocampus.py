@@ -1,10 +1,10 @@
 import logging
 from collections.abc import Iterator
 
+from app.core.emotion_engine import EmotionEngine
 from app.models.emotion import EmotionState
-from app.services.interfaces.emotion_repository import EmotionRepository
-from app.services.interfaces.emotion_service import EmotionService
-from app.services.interfaces.ollama_service import Message, OllamaService
+from app.models.message import Message
+from app.services.interfaces.ollama_service import OllamaService
 
 log = logging.getLogger("hippocampus")
 
@@ -19,13 +19,14 @@ class Hippocampus:
         self,
         llm: OllamaService,
         system_prompt: str,
-        emotions: EmotionService,
-        emotion_repo: EmotionRepository,
+        emotions: EmotionEngine,
     ) -> None:
         self.llm = llm
         self.emotions = emotions
-        self.emotion_repo = emotion_repo
-        self.system: Message = {"role": "system", "content": system_prompt}
+        self.system: Message = {
+            "role": "system", 
+            "content": system_prompt
+        }
         self.history: list[Message] = []
 
     @property
@@ -51,11 +52,11 @@ class Hippocampus:
 
     def emotion_state(self) -> EmotionState:
         """Текущее состояние с учётом затухания (без сохранения)."""
-        return self.emotions.decay(self.emotion_repo.load())
+        return self.emotions.current()
 
     def mood(self) -> str | None:
         """Самая заметная эмоция сейчас. None — спокойна."""
-        return self.emotions.dominant(self.emotion_state())
+        return self.emotions.mood()
 
     def ask(self, text: str) -> Iterator[str]:
         """Задать вопрос и получать ответ кусками. Вопрос и ответ сохраняются в истории.
@@ -63,19 +64,24 @@ class Hippocampus:
         Эмоции обновляются сразу при вызове, ещё до начала ответа,
         чтобы mood() после ask() уже показывал новое состояние.
         """
-        self._update_emotions(text)
-        return self._stream(text)
+        state = self.emotions.react(text, previous_reply=self._last_reply())
+        state_block: Message = {"role": "system", "content": self.emotions.describe(state)}
+        log.debug("state block:\n%s", state_block["content"])
+        return self._stream(text, state_block)
 
-    def _update_emotions(self, text: str) -> None:
-        state = self.emotion_state()
-        # TODO (этап 3): оценка фразы → изменения эмоций → применить к state
-        self.emotion_repo.save(state)
+    def _last_reply(self) -> str | None:
+        if self.history and self.history[-1]["role"] == "assistant":
+            return self.history[-1]["content"]
+        return None
 
-    def _stream(self, text: str) -> Iterator[str]:
+    def _stream(self, text: str, state_block: Message) -> Iterator[str]:
         self.history.append({"role": "user", "content": text})
+        # Блок состояния — только перед последней фразой и не в истории:
+        # каждый раз собирается заново из текущих эмоций.
+        messages = [self.system, *self.history[:-1], state_block, self.history[-1]]
         parts: list[str] = []
         try:
-            for chunk in self.llm.chat_stream([self.system, *self.history]):
+            for chunk in self.llm.chat_stream(messages):
                 parts.append(chunk)
                 yield chunk
         finally:

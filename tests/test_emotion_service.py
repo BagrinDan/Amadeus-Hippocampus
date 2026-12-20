@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import PathsSettings
-from app.models.emotion import EmotionConfig, EmotionState
+from app.models.emotion import EmotionConfig, EmotionDelta, EmotionState
 from app.services.emotion_service_impl import EmotionServiceImpl
 
 T0 = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
@@ -98,3 +98,49 @@ def test_dominant_below_threshold_is_calm(service):
 
 def test_dominant_ignores_drops_below_baseline(service):
     assert service.dominant(state(happiness=0.0)) is None
+
+
+# --- describe: блок состояния для модели ---
+
+def test_describe_lists_all_emotions_with_levels(service):
+    text = service.describe(state(irritation=0.85))
+    assert text.startswith("[Current emotional state]")
+    assert "irritation: very high (0.85)" in text
+    assert "happiness: moderate (0.45)" in text
+    assert "curiosity: high (0.70)" in text
+    assert "embarrassment: low (0.20)" in text
+    assert "Dominant: irritation." in text
+
+
+def test_describe_calm(service):
+    assert service.describe(state()).endswith("Dominant: none. You are calm.")
+
+
+@pytest.mark.parametrize("value, word", [
+    (0.0, "very low"), (0.19, "very low"), (0.2, "low"), (0.5, "moderate"),
+    (0.6, "high"), (0.79, "high"), (0.8, "very high"), (1.0, "very high"),
+])
+def test_level_words(service, value, word):
+    assert service._level(value) == word
+
+
+# --- apply: реакция на фразу ---
+
+def test_apply_scales_by_reactivity(service):
+    # irritation: 0.30 + 0.25 · 1.2 = 0.60; happiness: 0.45 − 0.2 · 0.5 = 0.35
+    after = service.apply(state(), EmotionDelta(irritation=0.25, happiness=-0.2))
+    assert after.irritation == pytest.approx(0.60)
+    assert after.happiness == pytest.approx(0.35)
+    assert after.curiosity == pytest.approx(CONFIG.baseline.curiosity)
+
+
+def test_apply_clamps_to_bounds(service):
+    after = service.apply(state(), EmotionDelta(embarrassment=1.0, happiness=-1.0))
+    assert after.embarrassment == 1.0  # 0.20 + 1.5
+    assert after.happiness == 0.0      # 0.45 − 0.5 → не ниже 0
+
+
+def test_apply_zero_delta_changes_nothing_and_keeps_time(service):
+    s = state(irritation=0.9)
+    after = service.apply(s, EmotionDelta())
+    assert after == s

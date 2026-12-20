@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from app.models.emotion import EmotionState
+from app.models.emotion import EmotionDelta, EmotionState
 
 
 class EmotionService(ABC):
@@ -15,5 +15,16 @@ class EmotionService(ABC):
         """
 
     @abstractmethod
+    def apply(self, state: EmotionState, delta: EmotionDelta) -> EmotionState:
+        """Применить реакцию на фразу: v + delta × reactivity, в пределах bounds.
+
+        Возвращает новое состояние; исходное не меняется.
+        """
+
+    @abstractmethod
     def dominant(self, state: EmotionState) -> str | None:
         """Эмоция, сильнее всех поднявшаяся над baseline. None — Курису спокойна."""
+
+    @abstractmethod
+    def describe(self, state: EmotionState) -> str:
+        """Текст о состоянии для модели: подставляется перед сообщением пользователя."""

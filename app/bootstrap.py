@@ -4,10 +4,16 @@
 Ядро и сервисы получают всё готовым через конструкторы.
 """
 import logging
+from pathlib import Path
 
-from app.config import OllamaSettings, PathsSettings
+from fastapi import FastAPI
+
+from app.api.server import create_app
+from app.config import ApiSettings, OllamaSettings, PathsSettings
+from app.core.emotion_engine import EmotionEngine
 from app.core.hippocampus import Hippocampus
 from app.models.emotion import EmotionConfig
+from app.services.appraisal_service_impl import AppraisalServiceImpl
 from app.services.emotion_repository_impl import JsonEmotionRepository
 from app.services.emotion_service_impl import EmotionServiceImpl
 from app.services.interfaces.ollama_service import OllamaService
@@ -22,12 +28,11 @@ def build_llm(settings: OllamaSettings) -> OllamaService:
     return OllamaServiceImpl(**params)
 
 
-def load_system_prompt(paths: PathsSettings) -> str:
-    file = paths.system_prompt_file
+def load_prompt(file: Path) -> str:
     prompt = file.read_text(encoding="utf-8").strip()
     if not prompt:
-        raise ValueError(f"Системный промпт пустой: {file}")
-    log.info("System prompt: %s (%d символов)", file.name, len(prompt))
+        raise ValueError(f"Промпт пустой: {file}")
+    log.info("Prompt: %s (%d символов)", file.name, len(prompt))
     return prompt
 
 
@@ -42,9 +47,20 @@ def build_hippocampus() -> Hippocampus:
     ollama = OllamaSettings()
     paths = PathsSettings()
     emotion_config = load_emotion_config(paths)
+    llm = build_llm(ollama)
     return Hippocampus(
-        llm=build_llm(ollama),
-        system_prompt=load_system_prompt(paths),
-        emotions=EmotionServiceImpl(emotion_config),
-        emotion_repo=JsonEmotionRepository(paths.current_emotions_file, emotion_config.baseline),
+        llm=llm,
+        system_prompt=load_prompt(paths.system_prompt_file),
+        emotions=EmotionEngine(
+            emotions=EmotionServiceImpl(emotion_config),
+            repo=JsonEmotionRepository(paths.current_emotions_file, emotion_config.baseline),
+            appraisal=AppraisalServiceImpl(llm, load_prompt(paths.appraisal_prompt_file)),
+        ),
     )
+
+
+def build_api() -> tuple[FastAPI, ApiSettings]:
+    """Hippocampus + WebSocket-сервер для Salieri. Возвращает приложение и где его слушать."""
+    api = ApiSettings()
+    log.info("API: %s:%d", api.host, api.port)
+    return create_app(build_hippocampus()), api
